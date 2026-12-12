@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "voice-khata",
+    "name": "Voice Khata",
     "slug": "voice-khata",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -18,8 +18,10 @@
       },
       "predictiveBackGestureEnabled": false
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "plugins": [
+      "expo-sqlite",
+      "expo-video",
+      "expo-font"
+    ]
   }
 }
