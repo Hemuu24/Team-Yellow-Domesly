@@ -1,24 +1,30 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { deleteCustomer, getCustomer, listEntries } from '../db/database';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { addCustomerAlias, deleteCustomer, getCustomer, listCustomerAliases, listEntries, removeCustomerAlias } from '../db/database';
 import { formatDateTime, formatINR } from '../lib/format';
 import { t } from '../lib/i18n';
-import { balanceSentence, speak } from '../lib/speech';
+import { balanceSentence, speak, voiceInstallMessage } from '../lib/speech';
 import { useApp } from '../navigation';
 import type { Customer, Entry } from '../types';
 import { confirmDelete, Screen, showError } from '../ui/components';
-import { Label, LedgerHeader, SpeakerIcon, StatusBadge, TrashIcon } from '../ui/ledger';
+import { ErrorLine, Label, LedgerButton, LedgerHeader, SpeakerIcon, StatusBadge, TrashIcon } from '../ui/ledger';
 import { ledger } from '../ui/theme';
 
 export function CustomerScreen({ id }: { id: number }) {
   const { lang, push, pop } = useApp();
-  const [data, setData] = useState<{ customer: Customer; entries: Entry[] } | null>(null);
+  const [data, setData] = useState<{ customer: Customer; entries: Entry[]; aliases: string[] } | null>(null);
+
+  const [alias, setAlias] = useState('');
+  const [aliasError, setAliasError] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState(false);
+  const aliasBusy = useRef(false);
 
   const load = useCallback(async () => {
     try {
       const customer = await getCustomer(id);
       if (!customer) return pop();
-      setData({ customer, entries: await listEntries(id) });
+      const [entries, aliases] = await Promise.all([listEntries(id), listCustomerAliases(id)]);
+      setData({ customer, entries, aliases });
     } catch (error) {
       showError(lang, error);
     }
@@ -35,7 +41,29 @@ export function CustomerScreen({ id }: { id: number }) {
       </Screen>
     );
   }
-  const { customer, entries } = data;
+  const { customer, entries, aliases } = data;
+
+  const writeAlias = async (remove?: string) => {
+    if (aliasBusy.current) return;
+    aliasBusy.current = true;
+    setAliasError(false);
+    try {
+      if (remove) {
+        await removeCustomerAlias(id, remove);
+      } else if (await addCustomerAlias(id, alias)) {
+        setAlias('');
+      } else {
+        setAliasError(true);
+        return;
+      }
+      const updated = await listCustomerAliases(id);
+      setData((current) => current && { ...current, aliases: updated });
+    } catch (error) {
+      showError(lang, error);
+    } finally {
+      aliasBusy.current = false;
+    }
+  };
 
   const remove = () =>
     confirmDelete(lang, t(lang, 'deleteCustomer'), t(lang, 'deleteCustomerBody', { name: customer.name }), () => {
@@ -83,15 +111,18 @@ export function CustomerScreen({ id }: { id: number }) {
             () => push({ name: 'entry', customerId: id }),
             true,
           )}
-          {action(t(lang, 'speakBalance'), <SpeakerIcon />, () =>
-            speak(balanceSentence(lang, customer.name, customer.balance), lang),
-          )}
+          {action(t(lang, 'speakBalance'), <SpeakerIcon />, () => {
+            setSpeechNotice(false);
+            void speak(balanceSentence(lang, customer.name, customer.balance), lang, () => setSpeechNotice(true));
+          })}
           {action(
             t(lang, 'deleteCustomer'),
             <TrashIcon />,
             remove,
           )}
         </View>
+
+        {speechNotice && <ErrorLine message={voiceInstallMessage(lang, lang)} />}
 
         <View style={styles.section}>
           <View style={styles.sectionHead}>
@@ -132,6 +163,26 @@ export function CustomerScreen({ id }: { id: number }) {
             })}
           </View>
         </View>
+
+        <View style={styles.section}>
+          <Label lang={lang}>{t(lang, 'aliasLabel')}</Label>
+          <Text style={styles.secondary}>{t(lang, 'aliasHint')}</Text>
+          {aliases.map((name) => (
+            <LedgerButton key={name} lang={lang} label={t(lang, 'removeAlias', { name })}
+              variant="plain" onPress={() => writeAlias(name)} />
+          ))}
+          <TextInput
+            value={alias}
+            maxLength={80}
+            autoCapitalize="words"
+            onChangeText={(value) => { setAlias(value); setAliasError(false); }}
+            accessibilityLabel={t(lang, 'aliasLabel')}
+            style={styles.aliasInput}
+          />
+          {aliasError && <ErrorLine message={t(lang, 'aliasTaken')} />}
+          <LedgerButton lang={lang} label={t(lang, 'addAlias')} variant="outline"
+            disabled={!alias.trim()} onPress={() => writeAlias()} />
+        </View>
       </View>
     </Screen>
   );
@@ -155,6 +206,7 @@ const styles = StyleSheet.create({
   onFilled: { color: ledger.surface },
   glyph: { fontSize: 26, lineHeight: 28 },
   section: { gap: 8 },
+  aliasInput: { minHeight: 48, borderBottomWidth: 1, borderBottomColor: ledger.line, color: ledger.ink, fontSize: 18 },
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   list: { borderTopWidth: 1, borderBottomWidth: 1, borderColor: ledger.line },
   empty: { paddingVertical: 16 },

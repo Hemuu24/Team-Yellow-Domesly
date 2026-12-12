@@ -23,7 +23,8 @@ export function draftAmount(draft: EntryDraft): number {
 export function validateDraft(draft: EntryDraft, lang: Lang): DraftErrors {
   const errors: DraftErrors = {};
   if (!draft.name.trim()) errors.name = t(lang, 'errRequired');
-  if (!(draftAmount(draft) >= 0.01)) errors.amount = t(lang, 'errAmount');
+  const amount = draftAmount(draft);
+  if (amount < 0.01 || !Number.isSafeInteger(Math.round(amount * 100))) errors.amount = t(lang, 'errAmount');
   if (!draft.type) errors.type = t(lang, 'errType');
   return errors;
 }
