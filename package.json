@@ -5,26 +5,49 @@
   "dependencies": {
     "@expo-google-fonts/inter-tight": "^0.4.2",
     "@expo/vector-icons": "^15.0.2",
+    "buffer": "^6.0.3",
     "expo": "~58.1.3",
+    "expo-asset": "~58.0.21",
+    "expo-audio": "~58.0.12",
     "expo-crypto": "~58.0.9",
+    "expo-dev-client": "~58.0.23",
+    "expo-document-picker": "~58.0.5",
+    "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
     "expo-speech": "~58.0.4",
     "expo-sqlite": "~58.0.19",
     "expo-status-bar": "~58.0.6",
     "expo-video": "~58.0.14",
     "react": "19.3.0",
-    "react-native": "0.88.2"
+    "react-native": "0.88.2",
+    "whisper.rn": "0.7.4"
   },
   "devDependencies": {
+    "@types/node": "^22",
     "@types/react": "~19.3.0",
+    "eslint": "^9.39.5",
+    "eslint-config-expo": "~58.0.4",
+    "tsx": "^4.23.15",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
-    "android": "expo start --android",
+    "android": "expo run:android",
     "ios": "expo start --ios",
     "typecheck": "tsc --noEmit",
-    "test": "npx tsx scripts/parser-test.ts"
+    "test": "tsx scripts/parser-test.ts",
+    "postinstall": "node scripts/patch-native-dependencies.cjs",
+    "test:ledger": "tsx scripts/ledger-test.ts",
+    "lint": "expo lint"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-speech"
+        ]
+      }
+    }
+  }
 }

@@ -1,56 +1,62 @@
-# Voice Khata (Phase 1)
+# Voice Khata
 
-An offline ledger (udhaar/khata) for small shopkeepers, in English and Hindi. Typed sentences stand in for voice in this phase. All data stays on the phone.
+An offline ledger for Android, with English and Hindi voice input, typed commands, and manual entries. The native build uses on-device Whisper Base multilingual, a TypeScript parser, the existing SQLite ledger, and installed Android text-to-speech voices.
 
-## Run it
+## Run and build
 
-You need Node and **Expo Go for SDK 58** on an Android phone.
+Use Node.js 22.13 or newer in the 22.x series. For a local Android build, set up Android Studio with JDK 17 or later and point `JAVA_HOME` and `ANDROID_HOME` to the JDK and SDK. Install Android SDK Platform 37, Build Tools 37.0.0, Platform Tools, NDK 27.1.12297006, and CMake through SDK Manager. Accept the SDK licenses in SDK Manager and add the SDK's platform-tools directory to PATH for `adb`. [Android SDK and NDK setup](https://developer.android.com/studio/projects/install-ndk)
 
-```bash
-npm install
-npx expo start
+```powershell
+npm ci
+npx expo run:android
 ```
 
-Scan the QR code with Expo Go. The phone and laptop must be on the same Wi-Fi. If they cannot reach each other, connect by USB and run `npx expo start --localhost --android`.
+This creates a native development build. On later development sessions, start Metro with `npx expo start --dev-client`. For the typed workflow in a compatible Expo Go client, use `npx expo start --go`.
 
-Expo Go downloads the app code from the laptop, so keep `expo start` running. The app itself makes no network requests. A standalone build that runs in airplane mode comes with Phase 2.
+To build a standalone demo APK locally on Windows, run the following from the mobile repository root.
 
-## Check it
+```powershell
+npm ci
+npx expo prebuild --platform android --no-install
+.\android\gradlew.bat -p android :app:assembleRelease
+adb install -r android/app/build/outputs/apk/release/app-release.apk
+```
 
-```bash
+The preview configuration also supports `npx eas-cli@latest build --platform android --profile preview` after you sign in and link the project to your Expo account. The preview profile builds an APK with its JavaScript bundled. It can launch without Expo Go or Metro. OTA update checks are disabled.
+
+## Put the model on the demo phone
+
+1. Copy the existing `Voice-Khata-AI/models/ggml-base.bin` to the phone's **Internal storage → Download** by USB file transfer. From this repository you can also use `adb push ../models/ggml-base.bin /sdcard/Download/ggml-base.bin`.
+2. Install and open the native APK, sign in or create a local account, then open **New entry → Import Whisper model**. In Android's file picker, choose **Downloads → ggml-base.bin**. Use the multilingual Base file with 147,951,465 bytes. Allow enough free storage for the original file and the app's temporary copy.
+3. The app validates the file and moves it to `Paths.document/ggml-base.bin` in app-private storage. On Android this is typically `/data/user/0/com.voicekhata.app/files/ggml-base.bin`. Once the microphone is enabled, the original file in Downloads is optional. Clearing the app's storage or reinstalling can remove the private copy.
+4. Install the English (India) and Hindi (India) voices under **Android Settings → Text-to-speech → Install voice data**. Check the speech engine's offline voice availability on the demo phone before turning on airplane mode.
+
+The app imports the model from local storage. For a separate checkout without the original file, obtain the same multilingual weights from the [whisper.cpp model repository](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin).
+
+## Try it offline
+
+In **New entry**, choose the language, tap the microphone, allow the Android microphone permission, speak one command, then tap the microphone again to stop. Recordings end automatically after 20 seconds. Review or edit the visible transcript and tap **Understand** again after editing. Review customer, amount and type before tapping **Save**.
+
+| Operation | English | Hindi or Hinglish |
+| --- | --- | --- |
+| Credit | “Add five hundred rupees credit to Ramesh Kumar.” | “रमेश को पाँच सौ रुपये उधार दिए।” |
+| Payment | “Received 200 rupees from Ramesh.” | “रमेश ने दो सौ रुपये जमा किए।” |
+| Balance | “How much does Ramesh owe?” | “Ramesh ka kitna baaki hai?” |
+
+A shopkeeper can add a verified alias such as `रमेश` in Ramesh's customer details. When customer matching offers suggestions, choose the actual customer before reading the balance or saving the entry. Use the customer field to correct or enter the name manually.
+
+Turn on airplane mode, verify Wi-Fi is off, and repeat a credit, a payment, and a balance enquiry. Check the balance in customer details after each transaction. Edit the credit, delete the payment, ask for the balance again, and confirm the enquiry left the transaction history unchanged. Force-close and reopen the APK to check persistence.
+
+## Checks
+
+```powershell
+npm test
+npm run test:ledger
 npx tsc --noEmit
-npx tsx scripts/parser-test.ts   # downloads tsx on first run
+npx expo lint
+npx expo install --check
+npx expo-doctor
+npx expo export --platform android --output-dir dist
 ```
 
-## Try it
-
-1. On the Welcome screen tap **Sign up** (name, shop, 10-digit mobile starting 6-9, password of 6 or more characters).
-2. On Home, tap **Add sample data**.
-3. Tap **New entry**, type `Ramesh ko 100 rupaye udhaar`, tap **Understand**, then **Save**.
-4. Type `Ramesh ka kitna baaki hai?` to hear the balance.
-
-Hindi speech needs the Hindi voice installed: Android Settings → Text-to-speech → Google → Install voice data.
-
-## Layout
-
-| Path | Contents |
-| --- | --- |
-| `App.tsx` | Loading / welcome, sign in, sign up / signed in, screen stack, back button |
-| `src/db/database.ts` | SQLite tables and queries |
-| `src/lib/` | Parser, translations, speech, password hashing, formatting, voice stub |
-| `src/screens/`, `src/ui/` | Screens and shared components |
-
-## Phase 2: adding Whisper
-
-Voice plugs in at [src/lib/voice.ts](src/lib/voice.ts):
-
-1. Make `listenOnce(lang)` record 16 kHz mono audio and return the transcript (`whisper.rn`, multilingual Base model).
-2. Set `VOICE_AVAILABLE` to `true`. The mic button on the Record screen then feeds the transcript into the same parser and confirm card.
-
-`whisper.rn` is a native module, so it does not run in Expo Go. Phase 2 needs a development build (`npx expo run:android` or EAS).
-
-## Known limits
-
-- "diye" alone means payment, so `Ramesh ko 100 diye` reads as a payment. Check the type on the confirm card.
-- `Ramesh` and `रमेश` are saved as two different customers. Pick the existing name from the suggestions.
-- The password keeps casual users out. The database itself is not encrypted.
+See [AI-INTEGRATION.md](AI-INTEGRATION.md) for test results and the device checklist. The parser handles one ledger operation per command. Customer names, short utterances and background noise can affect recognition. Spoken responses require installed offline voices. The ledger stores rupee amounts in SQLite and uses the existing local sign-in. The SQLite database is unencrypted.
